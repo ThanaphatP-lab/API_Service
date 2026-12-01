@@ -745,3 +745,7 @@ See [service setup and weights](services/ocr_openthai/README.md).
 ## OpenThai 2.2 Markdown service
 
 `POST /paddle/api/v1/openthai-markdown` accepts single/batch PNG/JPEG and returns Markdown plus layout blocks. See [setup, Gateway configuration and examples](services/ocr_openthai_markdown/README.md). Uses a separate vLLM backend and Python environment.
+
+### dots.mocr OCR
+
+`POST /paddle/api/v1/dots-mocr` accepts single/batch PNG/JPEG and returns OCR text using `dots-studio/dots.mocr`. See [installation, Windows adapter launch, Gateway configuration and examples](services/ocr_dots_mocr/README.md). API port: 8094; separate Linux/WSL GPU vLLM backend: 8095.

@@ -25,6 +25,7 @@ service_urls = ServiceURLs()
 TEXT_DETECTION_URL = service_urls.text_detection_url
 LAYOUT_PIPELINE_URL = service_urls.layout_pipeline_url
 REC_SERVICE_URL = service_urls.rec_service_url
+OCR_DOTS_MOCR_URL = service_urls.ocr_dots_mocr_url
 OCR_OPENTHAI_MARKDOWN_URL = service_urls.ocr_openthai_markdown_url
 OCR_OPENTHAI_URL = service_urls.ocr_openthai_url
 OCR_CUSTOM_URL = service_urls.ocr_custom_url
@@ -44,6 +45,7 @@ app = create_app(
 )
 
 UPSTREAMS = {
+    "dots-mocr": OCR_DOTS_MOCR_URL,
     "openthai-markdown": OCR_OPENTHAI_MARKDOWN_URL,
     "openthai": OCR_OPENTHAI_URL,
     "layout": LAYOUT_PIPELINE_URL,
@@ -307,6 +309,7 @@ def services(request: Request) -> dict[str, Any]:
             "document_layout_batches": "/paddle/api/v1/document-layout-batches",
             "layout_prediction_batches": "/paddle/api/v1/layout-prediction-batches",
             "image_classification_batches": "/paddle/api/v1/image-classification-batches",
+            "dots_mocr": "/paddle/api/v1/dots-mocr",
             "openthai_markdown": "/paddle/api/v1/openthai-markdown",
             "openthai_text": "/paddle/api/v1/openthai-text",
             "ocr_results": "/paddle/api/v1/ocr-results",
@@ -385,6 +388,20 @@ async def openthai_markdown(request: Request) -> dict[str, Any]:
     try:
         data = await asyncio.to_thread(
             post_images, OCR_OPENTHAI_MARKDOWN_URL, "/paddle/api/v1/openthai-markdown",
+            images.paths, fields=images.fields, request_id=request_id(request),
+            multiple=images.is_batch,
+        )
+        return success_response(request, data, service=SERVICE_NAME, model=MODEL_NAME)
+    finally:
+        images.cleanup()
+
+
+@app.post("/paddle/api/v1/dots-mocr", tags=["Public model inference"], openapi_extra=FLEXIBLE_IMAGE_REQUEST_OPENAPI)
+async def dots_mocr(request: Request) -> dict[str, Any]:
+    images = await parse_image_request(request, multiple=None)
+    try:
+        data = await asyncio.to_thread(
+            post_images, OCR_DOTS_MOCR_URL, "/paddle/api/v1/dots-mocr",
             images.paths, fields=images.fields, request_id=request_id(request),
             multiple=images.is_batch,
         )

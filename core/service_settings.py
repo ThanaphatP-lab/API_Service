@@ -5,6 +5,7 @@ import os
 
 @dataclass(frozen=True)
 class ServiceURLs:
+    ocr_dots_mocr_url: str = field(default_factory=lambda: os.getenv("OCR_DOTS_MOCR_URL", "http://localhost:8094"))
     ocr_openthai_markdown_url: str = field(default_factory=lambda: os.getenv("OCR_OPENTHAI_MARKDOWN_URL", "http://localhost:8092"))
     ocr_openthai_url: str = field(default_factory=lambda: os.getenv("OCR_OPENTHAI_URL", "http://localhost:8091"))
     # Unified DET is the default for manual launches as well as stack scripts.
