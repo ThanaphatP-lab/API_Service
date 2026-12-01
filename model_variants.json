@@ -33,8 +33,12 @@
         "model_name": "PP-OCRv6_medium_det",
         "model_dir": "/workspace/API_service/weights/det-v6/finetuneV/infer",
         "requires_local_weights": true
+      },
+      "thai_ft_v3": {
+        "model_name": "PP-OCRv6_medium_det",
+        "model_dir": "/workspace/API_service/weights/det-v6/test",
+        "requires_local_weights": true
       }
-
     }
   },
   "recognition": {
@@ -68,9 +72,13 @@
         "model_name": "th_PP-OCRv5_mobile_rec",
         "model_dir": "/workspace/API_service/weights/rec-th/finetuneHv4/infer",
         "requires_local_weights": true
+      },
+      "thai_ft_v6": {
+        "model_name": "th_PP-OCRv5_mobile_rec",
+        "model_dir": "/workspace/API_service/weights/rec-th/Last",
+        "requires_local_weights": true
       }
-    },    
-  
+    },
     "v6": {
       "baseline": {
         "model_name": "PP-OCRv6_medium_rec",

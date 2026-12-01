@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from fastapi import Request
+from core.telemetry import request_timings
 
 
 API_VERSION = "v1"
@@ -46,18 +47,29 @@ def response_meta(
     model: str | None = None,
     model_version: str | None = None,
 ) -> dict[str, Any]:
+    # Runtime identity belongs to transport headers, not public timing metadata.
+    version = model_version or os.getenv("MODEL_VERSION", "").strip()
+    if hasattr(request, "state"):
+        info = dict(getattr(request.state, "model_info", {}))
+        if model:
+            info.setdefault("model", model)
+        if version:
+            info.setdefault("model_version", version)
+        request.state.model_info = info
+    timings = request_timings.get()
+    measured = timings.get("inference_ms") if timings is not None else None
     meta: dict[str, Any] = {
         "request_id": request_id(request),
-        "api_version": API_VERSION,
-        "service": service,
         "duration_ms": elapsed_ms(request),
+        "inference_ms": round(measured, 2) if measured is not None else None,
     }
-    if model:
-        meta["model"] = model
-    version = model_version or os.getenv("MODEL_VERSION", "").strip()
-    if version:
-        meta["model_version"] = version
     return meta
+
+
+def record_model_info(request: Request, **values: Any) -> None:
+    info = dict(getattr(request.state, "model_info", {}))
+    info.update(values)
+    request.state.model_info = info
 
 
 def success_response(
@@ -77,3 +89,4 @@ def success_response(
             model_version=model_version,
         ),
     }
+

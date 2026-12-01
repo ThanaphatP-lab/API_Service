@@ -10,16 +10,23 @@ from core.request_parsing import BATCH_IMAGE_REQUEST_OPENAPI, IMAGE_REQUEST_OPEN
 from core.readiness import add_readiness_route
 from core.app_factory import create_app
 from core.errors import run_image_inference
-from shared.contracts import success_response
-from shared.compact_response import compact_response, requested_format
-from shared.inference_adapters import _text_detection_result
+from shared.contracts import success_response, record_model_info
 from shared.model_variants import resolve_model_variant
-from pipelines.layout.contracts import format_legacy_detection
 
 MODEL_NAME = os.getenv("DET_MODEL_NAME", "PP-OCRv5_server_det")
 SERVICE_NAME = "leaf-text-detection"
 app = create_app("Text Detection API", MODEL_NAME, service_name=SERVICE_NAME)
 logger = logging.getLogger("uvicorn.error")
+
+
+def _detection_response(request: Request, payload: list, selected) -> dict:
+    """Keep raw per-image predictions separate from model-selection metadata."""
+    response = success_response(
+        request, payload, service=SERVICE_NAME,
+        model=selected.response_model, model_version=selected.version,
+    )
+    record_model_info(request, model_selection=selected.public_dict())
+    return response
 
 
 @app.post("/paddle/api/v1/text-detections", tags=["Model inference"], openapi_extra=IMAGE_REQUEST_OPENAPI)
@@ -45,26 +52,17 @@ async def predict(
             selected.model_dir is not None,
         )
         payload = run_image_inference(lambda path: infer(path, selected), image.path)
-        if image.fields.get("response_contract") == "legacy-layout":
-            payload = format_legacy_detection(payload, image.paths)
-        response_selection = payload.get("model_selection", selected.public_dict())
         logger.debug(
-            "Detection response endpoint=single version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s region_count=%s",
+            "Detection response endpoint=single version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s result_count=%s",
             selected.version,
             selected.variant,
             selected.response_model,
-            response_selection.get("model_name"),
+            selected.model_name,
             str(selected.model_dir) if selected.model_dir is not None else "<official-model-cache>",
             selected.model_dir is not None,
-            len(_text_detection_result(payload.get("raw_output") or []).get("dt_polys") or []),
+            len(payload),
         )
-        return success_response(
-            request,
-            compact_response(payload, requested_format(request, image.fields)),
-            service=SERVICE_NAME,
-            model=selected.response_model,
-            model_version=selected.version,
-        )
+        return _detection_response(request, payload, selected)
     finally:
         image.cleanup()
 
@@ -94,34 +92,18 @@ async def predict_batch(
             lambda _: infer_batch([str(path) for path in images.paths], selected),
             images.paths[0],
         )
-        response_selection = payload.get("model_selection", selected.public_dict())
-        results = [_text_detection_result([item]) for item in payload.get("raw_output") or []]
-        if images.fields.get("response_contract") == "legacy-layout":
-            payload = format_legacy_detection(payload, images.paths, multiple=True)
-        region_count = sum(
-            len(result.get("dt_polys") or [])
-            for result in results
-            if isinstance(result, dict)
-        )
         logger.debug(
-            "Detection response endpoint=batch version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s image_count=%s result_count=%s region_count=%s",
+            "Detection response endpoint=batch version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s image_count=%s result_count=%s",
             selected.version,
             selected.variant,
             selected.response_model,
-            response_selection.get("model_name"),
+            selected.model_name,
             str(selected.model_dir) if selected.model_dir is not None else "<official-model-cache>",
             selected.model_dir is not None,
             len(images.paths),
-            len(results),
-            region_count,
+            len(payload),
         )
-        return success_response(
-            request,
-            compact_response(payload, requested_format(request, images.fields)),
-            service=SERVICE_NAME,
-            model=selected.response_model,
-            model_version=selected.version,
-        )
+        return _detection_response(request, payload, selected)
     finally:
         images.cleanup()
 
@@ -130,3 +112,4 @@ add_readiness_route(
     app,
     lambda: get_model(resolve_model_variant("detection", None, "baseline")),
 )
+

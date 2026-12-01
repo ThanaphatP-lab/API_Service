@@ -7,7 +7,9 @@ from typing import Any
 from paddleocr import TextRecognition
 
 from core.cache import singleflight_lru_cache
-from shared.inference_adapters import adapt_text_recognition, adapt_text_recognition_batch, recognition_result
+from shared.inference_adapters import recognition_result
+from shared.serialization import prediction_list
+from shared.inference_timing import predict_results
 from shared.model_variants import ModelVariantSpec, resolve_model_variant
 from shared.settings import device
 
@@ -55,29 +57,24 @@ def get_model(selection: ModelVariantSpec) -> TextRecognition:
     return recognizer
 
 
-def infer(image_path: str, selection: ModelVariantSpec) -> dict[str, Any]:
-    payload = adapt_text_recognition(get_model(selection).predict(image_path))
-    payload["model_selection"] = selection.public_dict()
-    return payload
+def infer(image_path: str, selection: ModelVariantSpec) -> list[Any]:
+    return infer_batch([image_path], selection)
 
 
-def infer_batch(
-    image_paths: list[str],
-    selection: ModelVariantSpec,
-) -> dict[str, Any]:
+def infer_batch(image_paths: list[str], selection: ModelVariantSpec) -> list[Any]:
     if not image_paths:
-        payload = adapt_text_recognition_batch([], expected_count=0)
-        payload["model_selection"] = selection.public_dict()
-        return payload
+        return []
     try:
         configured_batch_size = int(os.getenv("REC_BATCH_SIZE", "1"))
     except ValueError:
         configured_batch_size = 8
     batch_size = max(1, min(len(image_paths), configured_batch_size))
-    output = get_model(selection).predict(input=image_paths, batch_size=batch_size)
-    payload = adapt_text_recognition_batch(output, expected_count=len(image_paths))
-    payload["model_selection"] = selection.public_dict()
-    return payload
+    model = get_model(selection)
+    output = predict_results(model, input=image_paths, batch_size=batch_size)
+    predictions = prediction_list(output, exclude_keys=frozenset({"input_img", "output_img"}))
+    if len(predictions) != len(image_paths):
+        raise RuntimeError("TextRecognition result count does not match input count")
+    return predictions
 
 
 # Compatibility API retained while callers migrate from ``models.rec_model``.
@@ -93,7 +90,7 @@ def infer_recognition(
     image_path: str,
     version: str | None = None,
     model: str = "baseline",
-) -> dict[str, Any]:
+) -> list[Any]:
     return infer(image_path, selection_from_settings(version, model))
 
 
@@ -101,7 +98,7 @@ def infer_recognition_batch(
     image_paths: list[str],
     version: str | None = None,
     model: str = "baseline",
-) -> dict[str, Any]:
+) -> list[Any]:
     return infer_batch(image_paths, selection_from_settings(version, model))
 
 
@@ -111,7 +108,7 @@ def predict_recognition(
     model: str = "baseline",
 ) -> list[dict[str, Any]]:
     payload = infer_recognition(image_path, version, model)
-    raw = payload["raw_output"]
+    raw = payload
     return [recognition_result(raw[0] if raw else {})]
 
 
@@ -120,4 +117,5 @@ def predict_recognition_batch(
     version: str | None = None,
     model: str = "baseline",
 ) -> list[dict[str, Any]]:
-    return [recognition_result(item) for item in infer_recognition_batch(image_paths, version, model)["raw_output"]]
+    return [recognition_result(item) for item in infer_recognition_batch(image_paths, version, model)]
+

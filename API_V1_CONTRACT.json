@@ -1,47 +1,187 @@
 {
   "contract": "model-gateway-v1",
   "success_envelope": {
-    "required": ["data", "meta"],
-    "meta_required": ["request_id", "api_version", "service", "duration_ms"]
+    "required": [
+      "data",
+      "meta"
+    ],
+    "meta_required": [
+      "request_id",
+      "duration_ms",
+      "inference_ms"
+    ]
   },
   "error_envelope": {
-    "required": ["error"],
-    "error_required": ["code", "message", "details", "request_id", "docs"]
+    "required": [
+      "error"
+    ],
+    "error_required": [
+      "code",
+      "message",
+      "details",
+      "request_id",
+      "docs"
+    ]
   },
   "public_endpoints": [
-    {"method": "POST", "path": "/paddle/api/v1/layout-predictions", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/openthai-text", "success_data": [], "success_data_variants": {"single": ["text", "lines", "confidence", "geometry_available", "image", "rotation", "text_angle"], "batch": ["results", "count"]}},
-    {"method": "POST", "path": "/paddle/api/v1/document-layout-batches", "success_data": ["results", "count"]},
-    {"method": "POST", "path": "/paddle/api/v1/layout-prediction-batches", "success_data": ["results", "count"]},
-    {"method": "POST", "path": "/paddle/api/v1/image-classification-batches", "success_data": ["results", "count"]},
-    {"method": "GET", "path": "/paddle/api/v1/health", "success_data": ["status", "model", "device"]},
-    {"method": "GET", "path": "/paddle/api/v1/readiness", "success_data": ["status", "summary", "services"]},
-    {"method": "GET", "path": "/paddle/api/v1/services", "success_data": ["document_layouts", "ocr_results", "capabilities", "detection_topology"]},
-    {"method": "POST", "path": "/paddle/api/v1/document-layouts", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/ocr-results", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/ocr-result-batches", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/text-detections", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/text-detection-batches", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/text-recognitions", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/text-recognition-batches", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/table-results", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/table-model-results", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/image-classifications", "success_data": []},
-    {"method": "POST", "path": "/paddle/api/v1/image-verifications", "success_data": []}
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/layout-predictions",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/openthai-text",
+      "success_data": [],
+      "success_data_variants": {
+        "single": [
+          "text",
+          "lines",
+          "confidence",
+          "geometry_available",
+          "image",
+          "rotation",
+          "text_angle"
+        ],
+        "batch": [
+          "results",
+          "count"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/document-layout-batches",
+      "success_data": [
+        "results",
+        "count"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/layout-prediction-batches",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/image-classification-batches",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "GET",
+      "path": "/paddle/api/v1/health",
+      "success_data": [
+        "status",
+        "model",
+        "device"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/paddle/api/v1/readiness",
+      "success_data": [
+        "status",
+        "summary",
+        "services"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/paddle/api/v1/services",
+      "success_data": [
+        "document_layouts",
+        "ocr_results",
+        "capabilities",
+        "detection_topology"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/document-layouts",
+      "success_data": []
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/ocr-results",
+      "success_data": []
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/ocr-result-batches",
+      "success_data": []
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/text-detections",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/text-detection-batches",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/text-recognitions",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/text-recognition-batches",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/table-results",
+      "success_data": []
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/table-model-results",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/image-classifications",
+      "success_data": [],
+      "success_data_type": "array"
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/image-verifications",
+      "success_data": []
+    }
   ],
   "hidden_legacy_endpoints": [
-    {"method": "GET", "path": "/health"},
-    {"method": "POST", "path": "/v1/textdetection"},
-    {"method": "POST", "path": "/v1/textrecognition"}
+    {
+      "method": "GET",
+      "path": "/health"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/textdetection"
+    },
+    {
+      "method": "POST",
+      "path": "/v1/textrecognition"
+    }
   ],
   "golden_success": {
-    "data": {"predictions": []},
+    "data": {
+      "predictions": []
+    },
     "meta": {
       "request_id": "<request_id>",
-      "api_version": "v1",
-      "service": "<service>",
-      "model": "<model>",
-      "duration_ms": "<duration_ms>"
+      "duration_ms": "<duration_ms>",
+      "inference_ms": "<inference_ms_or_null>"
     }
   },
   "golden_error": {

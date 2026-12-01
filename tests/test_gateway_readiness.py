@@ -201,14 +201,15 @@ def test_text_detection_forwards_model_variant_and_numeric_version(monkeypatch):
 def test_text_detection_uses_multipart_version_for_upstream_and_variant(monkeypatch):
     forwarded = {}
 
-    def post_images(base_url, endpoint, image_paths, *, fields, request_id, multiple=False):
+    def post_images(base_url, endpoint, image_paths, *, fields, request_id, multiple=False, return_envelope=False):
         forwarded.update(
             base_url=base_url,
             endpoint=endpoint,
             fields=fields,
             multiple=multiple,
         )
-        return {"predictions": []}
+        assert return_envelope
+        return {"data": [], "meta": {"inference_ms": 1.0}}
 
     monkeypatch.setattr(gateway, "post_images", post_images)
     response = client.post(

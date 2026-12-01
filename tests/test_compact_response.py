@@ -58,12 +58,13 @@ def test_gateway_forwards_compact_query_to_single_and_batch(monkeypatch):
     captured = []
     def post(*args, **kwargs):
         captured.append(kwargs["fields"])
-        return {"results": [], "count": 0}
+        return {"data": [], "meta": {"inference_ms": 12.5}}
     monkeypatch.setattr(gateway, "post_images", post)
     client = TestClient(gateway.app)
     for endpoint, body in [("text-recognitions", {"image": encoded}),
                            ("text-recognition-batches", {"images": [encoded]})]:
         response = client.post(f"/paddle/api/v1/{endpoint}?response_format=compact", json=body)
         assert response.status_code == 200
-        assert response.json()["data"] == {"results": [], "count": 0}
+        assert response.json()["data"] == []
+        assert response.json()["meta"]["inference_ms"] == 12.5
     assert [fields["response_format"] for fields in captured] == ["compact", "compact"]

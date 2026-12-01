@@ -7,7 +7,8 @@ from typing import Any
 from paddleocr import TableRecognitionPipelineV2
 
 from core.cache import singleflight_lru_cache
-from shared.inference_adapters import adapt_table
+from shared.serialization import prediction_list
+from shared.inference_timing import predict_results
 from shared.model_variants import (
     OCRModelPairSpec,
     normalize_model_version,
@@ -115,7 +116,7 @@ def get_model(selection: OCRModelPairSpec) -> TableRecognitionPipelineV2:
     return TableRecognitionPipelineV2(**options)
 
 
-def infer(image_path: str, selection: OCRModelPairSpec) -> dict[str, Any]:
+def infer(image_path: str, selection: OCRModelPairSpec) -> list[Any]:
     for component, spec in (("detection", selection.detection), ("recognition", selection.recognition)):
         logger.debug(
             "TableV2 registry selection component=%s version=%s variant=%s model_name=%s model_dir=%s local_weights=%s",
@@ -123,17 +124,20 @@ def infer(image_path: str, selection: OCRModelPairSpec) -> dict[str, Any]:
             str(spec.model_dir) if spec.model_dir is not None else "<official-model-cache>",
             spec.model_dir is not None,
         )
-    payload = adapt_table(
-        get_model(selection).predict(
-            image_path,
-            use_ocr_model=True,
-            use_ocr_results_with_table_cells=True,
-            use_wired_table_cells_trans_to_html=True,
-            use_wireless_table_cells_trans_to_html=True,
-        )
+    model = get_model(selection)
+    output = predict_results(
+        model,
+        input=image_path,
+        use_ocr_model=True,
+        use_ocr_results_with_table_cells=True,
+        use_wired_table_cells_trans_to_html=True,
+        use_wireless_table_cells_trans_to_html=True,
     )
-    payload["model_selection"] = selection.public_dict()
-    return payload
+    predictions = prediction_list(output, exclude_keys=frozenset({"input_img", "output_img"}))
+    if len(predictions) != 1:
+        raise RuntimeError("TableV2 result count does not match input count")
+    return predictions
+
 
 
 # Compatibility API retained while callers migrate from ``models.table_v2_model``.
@@ -170,7 +174,7 @@ def infer_table_v2(
     recognition_model: str | None = None,
     detection_version: str | None = None,
     recognition_version: str | None = None,
-) -> dict[str, Any]:
+) -> list[Any]:
     return infer(
         image_path,
         selection_from_settings(
@@ -182,3 +186,4 @@ def infer_table_v2(
             recognition_version=recognition_version,
         ),
     )
+

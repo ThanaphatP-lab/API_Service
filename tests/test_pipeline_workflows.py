@@ -120,7 +120,7 @@ def test_http_client_preserves_transport_fields_and_errors(monkeypatch):
     calls = []
     def post(*args, **kwargs):
         calls.append((args, kwargs))
-        return {"predictions": []}
+        return {"data": {"predictions": []}, "meta": {}}
     monkeypatch.setattr(upstream, "post_images", post)
     fields = {"version": "v5", "model": "thai_ft_v1"}
     result = HTTPModelClient().infer(
@@ -129,7 +129,7 @@ def test_http_client_preserves_transport_fields_and_errors(monkeypatch):
     )
     assert result == {"predictions": []}
     assert calls == [(("rec", "/paddle/api/v1/text-recognition-batches", [Path("crop.png")]),
-                      {"request_id": "req_test", "fields": fields, "multiple": True})]
+                      {"request_id": "req_test", "fields": fields, "multiple": True, "return_envelope": True})]
     error = ModelAPIError(502, "UPSTREAM_MODEL_ERROR", "upstream failed")
     def fail(*args, **kwargs):
         raise error

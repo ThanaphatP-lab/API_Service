@@ -41,20 +41,16 @@ Client → Gateway :8080
 
 Swagger UI: `http://localhost:8080/docs`
 
-REC, text detection, TableV2 and layout inference support `response_format=compact`
-as a query parameter or request field. Compact responses retain the useful results,
-count for batches, and model selection where available. TableV2 returns `tables`
-with `pred_html`, `cell_box_list`, `table_ocr_pred`, and `table_region_id` when
-present. Legacy detection retains `regions` without `raw_predictions`. For example,
-use `/paddle/api/v1/text-recognition-batches?response_format=compact`.
-Without this option, leaf model results are returned once in `data.raw_output`.
-Batch responses include `count`; layout batch responses contain one leaf payload
-per image in `results`. This changes the leaf response contract by removing the
-duplicate `result` and `predictions` aliases.
-All four services
-exclude `input_img` and `output_img` recursively from raw model output before JSON
-conversion, including in the default response. Existing clients that read removed
-fields must migrate to `raw_output` or request the compact format.
+REC, text detection, TableV2, layout and SigLIP now return per-image raw
+prediction arrays directly in `data`, for both single and batch calls, matching
+AAA. The removed `data.raw_output`, `results`/`count` wrappers and compact/legacy
+leaf formats are no longer returned by these endpoints. Image arrays
+`input_img` and `output_img` are excluded from Paddle results.
+
+`meta` contains only `request_id`, `duration_ms` and `inference_ms`. Model identity
+and selection are provided as JSON in `X-Model-Info`. Gateway preserves leaf
+inference timing while measuring its own request duration. See
+[AAA migration details](AAA_MIGRATION.md) before updating callers.
 
 Runtime notes:
 
@@ -186,15 +182,11 @@ curl -X POST http://localhost:8080/paddle/api/v1/image-verifications ^
 
 ```json
 {
-  "data": {
-    "predictions": []
-  },
+  "data": [],
   "meta": {
     "request_id": "req_5e5e40b2...",
-    "api_version": "v1",
-    "service": "text-detection-model",
-    "model": "PP-OCRv6_medium_det",
-    "duration_ms": 121.4
+    "duration_ms": 121.4,
+    "inference_ms": 95.2
   }
 }
 ```
@@ -744,3 +736,8 @@ Tests ครอบคลุม success/error contract, Base64 input, request ID,
 - Leaf service เลือก model/weights ผ่าน `*_MODEL_NAME`, `*_MODEL_DIR`, `MODEL_VERSION`
 - Pipeline อ้างอิง leaf ด้วย URL จึงสลับ v1/v2 หรือ scale replica โดยไม่แก้ client
 - Production ควรใส่ model version หรือ weights checksum ลง `MODEL_VERSION`
+
+## OpenThai OCR
+
+Optional endpoint: POST /paddle/api/v1/openthai-text.
+See [service setup and weights](services/ocr_openthai/README.md).

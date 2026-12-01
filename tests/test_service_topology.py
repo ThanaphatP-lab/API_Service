@@ -31,7 +31,7 @@ def test_unified_detection_routes_single_and_batch_with_selection(monkeypatch, v
 
     def post(url, endpoint, paths, **kwargs):
         calls.append((url, endpoint, len(paths), kwargs))
-        return {"predictions": []}
+        return {"data": [], "meta": {"inference_ms": 1.0}}
 
     monkeypatch.setattr(gateway, "post_images", post)
     endpoint = "/paddle/api/v1/text-detection-batches" if batch else "/paddle/api/v1/text-detections"

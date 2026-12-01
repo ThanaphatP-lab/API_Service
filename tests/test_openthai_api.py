@@ -1,3 +1,4 @@
+import json
 import base64
 import io
 import threading
@@ -37,10 +38,10 @@ def test_success(multipart):
         assert body["data"]["text"] == "hello"
         assert body["data"]["image"] == {"width": 4, "height": 4}
         assert body["meta"]["request_id"] == "req_openthai"
-        assert body["meta"]["service"] == "leaf-openthai-ocr"
+        assert body["meta"]["inference_ms"] is None
         from inference.openthai.settings import MODEL_REPOSITORY, MODEL_REVISION
-        assert body["meta"]["model"] == MODEL_REPOSITORY
-        assert body["meta"]["model_version"] == MODEL_REVISION
+        assert json.loads(response.headers["X-Model-Info"])["model"] == MODEL_REPOSITORY
+        assert json.loads(response.headers["X-Model-Info"])["model_version"] == MODEL_REVISION
         assert client.get("/paddle/api/v1/readiness").status_code == 200
 
 def test_load_failure():
@@ -98,7 +99,7 @@ def test_gateway_forwards_and_wraps_once(monkeypatch):
                                headers={"X-Request-ID": "req_forward"})
     assert response.status_code == 200
     assert response.json()["data"] == {"text": "hello", "lines": []}
-    assert response.json()["meta"]["service"] == gateway.SERVICE_NAME
+    assert set(response.json()["meta"]) == {"request_id", "duration_ms", "inference_ms"}
 
 def test_limits_and_bad_model_output():
     with TestClient(create_app(Settings(max_pixels=1), loader=Reader), headers={"X-API-Key": "test-openthai-internal"}) as client:

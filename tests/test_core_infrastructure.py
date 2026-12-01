@@ -40,7 +40,7 @@ def test_rotated_tokens_and_health_exemption(monkeypatch):
 
 def test_inference_queue_limit_and_slot_release(monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "0")
     monkeypatch.setenv("MAX_CONCURRENT_REQUESTS", "1")
     monkeypatch.setenv("INFERENCE_QUEUE_TIMEOUT_SECONDS", "0.1")
@@ -55,7 +55,7 @@ def test_inference_queue_limit_and_slot_release(monkeypatch):
             await release.wait()
             return {"ok": True}
 
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test", headers={"X-API-Key": "test-internal"}) as client:
             first = asyncio.create_task(client.post("/infer"))
             try:
                 await asyncio.wait_for(entered.wait(), timeout=2)
@@ -156,7 +156,7 @@ def test_failed_second_image_cleans_first_temporary_file(monkeypatch, tmp_path):
 @pytest.mark.parametrize("fails", [False, True])
 def test_readiness_route_preserves_contract(monkeypatch, fails):
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "0")
     app = create_app("core-test", "test-model")
     calls = []
@@ -167,7 +167,7 @@ def test_readiness_route_preserves_contract(monkeypatch, fails):
             raise RuntimeError("unavailable")
 
     add_readiness_route(app, loader)
-    response = TestClient(app).get("/paddle/api/v1/readiness")
+    response = TestClient(app, headers={"X-API-Key": "test-internal"}).get("/paddle/api/v1/readiness")
     assert len(calls) == 1
     assert response.status_code == (503 if fails else 200)
     if fails:

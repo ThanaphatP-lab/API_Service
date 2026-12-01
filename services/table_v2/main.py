@@ -14,8 +14,7 @@ from core.request_parsing import IMAGE_REQUEST_OPENAPI, parse_image_request
 from core.readiness import add_readiness_route
 from core.app_factory import create_app
 from core.errors import run_image_inference
-from shared.contracts import success_response
-from shared.compact_response import compact_response, requested_format
+from shared.contracts import success_response, record_model_info
 
 
 MODEL_NAME = "TableRecognitionPipelineV2"
@@ -89,13 +88,15 @@ async def predict(
             lambda path: infer(path, selection),
             image.path,
         )
-        return success_response(
+        response = success_response(
             request,
-            compact_response(payload, requested_format(request, image.fields)),
+            payload,
             service=SERVICE_NAME,
             model=f"{MODEL_NAME}:{selection.variant}",
             model_version=selection.version,
         )
+        record_model_info(request, model_selection=selection.public_dict())
+        return response
     finally:
         image.cleanup()
 

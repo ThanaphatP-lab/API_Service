@@ -1,3 +1,5 @@
+import json
+from core.telemetry import timed_stage
 import asyncio
 import base64
 import importlib.util
@@ -16,11 +18,11 @@ from shared.inference_adapters import adapt_text_recognition, adapt_text_recogni
 def load_service(monkeypatch, *, batch_handler, single_handler=None, loader=None):
     fake = types.ModuleType("inference.text_recognition")
     fake.get_model = loader or (lambda *args: None)
-    fake.infer_batch = batch_handler
-    fake.infer = single_handler or (lambda *args: adapt_text_recognition([{"rec_text": "single", "rec_score": 0.9}]))
+    fake.infer_batch = timed_stage("inference_ms")(batch_handler)
+    fake.infer = single_handler or (lambda *args: [{"rec_text": "single", "rec_score": 0.9}])
     monkeypatch.setitem(sys.modules, "inference.text_recognition", fake)
     monkeypatch.setenv("APP_ENV", "development")
-    monkeypatch.delenv("INTERNAL_API_TOKEN", raising=False)
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "0")
     monkeypatch.setenv("MAX_BATCH_IMAGES", "128")
     monkeypatch.setenv("REC_FAIR_CHUNK_SIZE", "20")
@@ -56,11 +58,11 @@ def test_concurrent_http_batches_preserve_selection_order_and_schema(monkeypatch
             for i in range(len(paths))
         ], expected_count=len(paths))
         payload["model_selection"] = selected.public_dict()
-        return payload
+        return payload["raw_output"]
     service = load_service(monkeypatch, batch_handler=infer)
     async def scenario():
         async with service.lifespan(service.app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test") as client:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test", headers={"X-API-Key": "test-internal"}) as client:
                 data = encoded_image()
                 a = asyncio.create_task(client.post("/paddle/api/v1/text-recognition-batches?version=5", json={"images": [data]*100}))
                 try:
@@ -77,12 +79,12 @@ def test_concurrent_http_batches_preserve_selection_order_and_schema(monkeypatch
                 first, second = await asyncio.gather(a, b)
                 for response, version, count in [(first, "v5", 100), (second, "v6", 60)]:
                     assert response.status_code == 200
+                    assert response.json()["meta"]["inference_ms"] is not None
                     body = response.json()["data"]
-                    assert body["count"] == count
-                    assert body["model_selection"]["version"] == version
-                    assert not {"predictions", "result"} & body.keys()
-                    assert [item["rec_text"] for item in body["raw_output"]] == [f"{version}-{i}" for i in range(count)]
-                    assert len(body["raw_output"]) == count
+                    assert len(body) == count
+                    assert json.loads(response.headers["X-Model-Info"])["model_selection"]["version"] == version
+                    assert [item["rec_text"] for item in body] == [f"{version}-{i}" for i in range(count)]
+                    assert len(body) == count
     asyncio.run(scenario())
     assert [(version, count) for version, count, _ in calls] == [
         ("v5",20),("v6",20),("v5",20),("v6",20),("v5",20),("v6",20),("v5",20),("v5",20),
@@ -97,15 +99,15 @@ def test_single_and_readiness_use_same_worker(monkeypatch):
         threads.append(threading.get_ident())
         payload = adapt_text_recognition([{"rec_text": "single", "rec_score": 0.9}])
         payload["model_selection"] = selected.public_dict()
-        return payload
+        return payload["raw_output"]
     service = load_service(monkeypatch, batch_handler=lambda *args: None, single_handler=single,
                            loader=lambda *args: threads.append(threading.get_ident()))
     async def scenario():
         async with service.lifespan(service.app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test") as client:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=service.app), base_url="http://test", headers={"X-API-Key": "test-internal"}) as client:
                 response = await client.post("/paddle/api/v1/text-recognitions", json={"image": encoded_image()})
                 assert response.status_code == 200
-                assert response.json()["data"]["raw_output"][0]["rec_text"] == "single"
+                assert response.json()["data"][0]["rec_text"] == "single"
                 assert (await client.get("/paddle/api/v1/readiness")).status_code == 200
     asyncio.run(scenario())
     assert len(threads) == 2 and len(set(threads)) == 1

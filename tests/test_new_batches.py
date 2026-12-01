@@ -28,9 +28,9 @@ def test_layout_batches_preserve_pages_and_filter_images(monkeypatch):
     monkeypatch.setenv("LAYOUT_BATCH_SIZE", "2")
     result = module.infer_batch(["a", "b"], module.LayoutSelection("fake", None, "cpu"))
     assert calls[0]["batch_size"] == 2
-    assert result["count"] == 2
-    assert [r["raw_output"][0]["page"] for r in result["results"]] == [0, 1]
-    assert all("input_img" not in str(r) for r in result["results"])
+    assert len(result) == 2
+    assert [r["page"] for r in result] == [0, 1]
+    assert all("input_img" not in str(r) for r in result)
     with pytest.raises(RuntimeError):
         module.infer_batch(["a"], module.LayoutSelection("fake", None, "cpu"))
 
@@ -62,8 +62,8 @@ def test_siglip_real_batch_shape_and_chunking(monkeypatch):
     monkeypatch.setenv("SIGLIP_BATCH_SIZE", "2")
     result = module.infer_batch(["a", "b", "c"], ["text", "image"], module.SiglipSelection("fake", None, "cpu"))
     assert calls == [2, 1]
-    assert result["count"] == 3
-    assert [r["raw_output"][0]["logits_per_image"][0] for r in result["results"]] == [0, 1, 2]
+    assert len(result) == 3
+    assert [r["logits_per_image"][0] for r in result] == [0, 1, 2]
     assert all(image.closed for image in images)
 
 
@@ -89,6 +89,7 @@ def test_gateway_batch_routes(monkeypatch, route, upstream):
     ("siglip", "siglip", "image-classification-batches"),
 ])
 def test_leaf_batch_http_and_cleanup(monkeypatch, service, module_name, endpoint):
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
     import io
     from PIL import Image
     from fastapi.testclient import TestClient
@@ -96,10 +97,10 @@ def test_leaf_batch_http_and_cleanup(monkeypatch, service, module_name, endpoint
     def infer_batch(paths, *args):
         paths_seen.extend(Path(p) for p in paths)
         assert all(Path(p).exists() for p in paths)
-        return {"results": [{"index": i} for i in range(len(paths))], "count": len(paths)}
+        return [{"index": i} for i in range(len(paths))]
     fake = types.ModuleType("inference." + module_name)
     fake.get_model = lambda *a: None
-    fake.selection_from_settings = lambda: None
+    fake.selection_from_settings = lambda: types.SimpleNamespace(device="cpu")
     fake.infer = lambda *a: {}
     fake.infer_batch = infer_batch
     monkeypatch.setitem(sys.modules, fake.__name__, fake)
@@ -110,10 +111,11 @@ def test_leaf_batch_http_and_cleanup(monkeypatch, service, module_name, endpoint
     buffer = io.BytesIO()
     Image.new("RGB", (3, 3)).save(buffer, format="PNG")
     files = [("images", (name, buffer.getvalue(), "image/png")) for name in ("a.png", "b.png")]
-    client = TestClient(module.app)
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
+    client = TestClient(module.app, headers={"X-API-Key": "test-internal"})
     response = client.post("/paddle/api/v1/" + endpoint, files=files, data={"labels": '["text", "image"]'})
     assert response.status_code == 200
-    assert response.json()["data"]["count"] == 2
+    assert len(response.json()["data"]) == 2
     assert all(not p.exists() for p in paths_seen)
     def fail(paths, *args):
         paths_seen.extend(Path(p) for p in paths)
@@ -123,11 +125,11 @@ def test_leaf_batch_http_and_cleanup(monkeypatch, service, module_name, endpoint
     assert all(not p.exists() for p in paths_seen)
 
 
-def test_document_batch_reuses_pipeline_per_page(monkeypatch):
+def test_document_batch_reuses_pipeline_per_page(monkeypatch, load_authenticated_service):
     import io
     from PIL import Image
     from fastapi.testclient import TestClient
-    from services.layout_pipeline import main as service
+    service = load_authenticated_service("services/layout_pipeline/main.py")
     paths_seen = []
     def analyze(path, **kwargs):
         paths_seen.append(path)
@@ -135,7 +137,8 @@ def test_document_batch_reuses_pipeline_per_page(monkeypatch):
     monkeypatch.setattr(service, "analyze_document_layout", analyze)
     buffer = io.BytesIO()
     Image.new("RGB", (3, 3)).save(buffer, format="PNG")
-    response = TestClient(service.app).post("/paddle/api/v1/document-layout-batches", files=[
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
+    response = TestClient(service.app, headers={"X-API-Key": "test-internal"}).post("/paddle/api/v1/document-layout-batches", files=[
         ("images", ("a.png", buffer.getvalue(), "image/png")),
         ("images", ("b.png", buffer.getvalue(), "image/png")),
     ])

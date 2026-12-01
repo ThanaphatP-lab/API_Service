@@ -45,7 +45,7 @@ def test_success_envelope_matches_frozen_contract():
     assert set(envelope["required"]) <= set(body)
     assert set(envelope["meta_required"]) <= set(body["meta"])
     assert body["meta"]["request_id"] == "req_phase0_contract"
-    assert body["meta"]["api_version"] == "v1"
+    assert set(body["meta"]) == {"request_id", "duration_ms", "inference_ms"}
 
 
 def test_error_envelope_matches_frozen_contract():

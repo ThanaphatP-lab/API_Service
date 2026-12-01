@@ -43,7 +43,8 @@ def post_images(
     request_id: str,
     timeout: float = 240.0,
     multiple: bool = False,
-) -> dict[str, Any]:
+    return_envelope: bool = False,
+) -> Any:
     url = f"{base_url.rstrip('/')}{endpoint}"
     handles = []
     try:
@@ -118,6 +119,17 @@ def post_images(
             "An upstream model service did not follow the v1 response contract.",
             details=[{"upstream": url}],
         )
+    if return_envelope:
+        header = response.headers.get("X-Model-Info")
+        if header:
+            try:
+                info = json.loads(header)
+                if not isinstance(info, dict):
+                    raise ValueError("Model info must be an object")
+            except (ValueError, TypeError) as error:
+                raise ModelAPIError(502, "UPSTREAM_CONTRACT_MISMATCH", "Invalid model identity header.") from error
+            body["_model_info"] = info
+        return body
     return body["data"]
 
 
@@ -136,3 +148,4 @@ def get_readiness(base_url: str, *, request_id: str, timeout: float = 10.0) -> N
             "A required upstream model service is not ready.",
             details=[{"upstream": url, "reason": str(exc)[:500]}],
         ) from exc
+

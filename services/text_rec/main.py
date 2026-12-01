@@ -12,8 +12,7 @@ from core.fair_queue import FairInferenceQueue
 from core.settings import RecognitionQueueSettings
 from core.app_factory import create_app
 from core.errors import run_image_inference
-from shared.contracts import ModelAPIError, request_id, success_response
-from shared.compact_response import compact_response, requested_format
+from shared.contracts import ModelAPIError, request_id, success_response, record_model_info
 from shared.model_variants import resolve_model_variant
 
 MODEL_NAME = os.getenv("REC_MODEL_NAME", "th_PP-OCRv5_mobile_rec")
@@ -60,8 +59,7 @@ async def queued_inference(request, images, selected, *, multiple):
                                 label=request_id(request))
     if not multiple or len(chunks) == 1:
         return chunks[0]
-    results = [item for chunk in chunks for item in chunk["raw_output"]]
-    return {**chunks[0], "raw_output": results, "count": len(results)}
+    return [item for chunk in chunks for item in chunk]
 
 
 @app.post("/paddle/api/v1/text-recognitions", tags=["Model inference"], openapi_extra=IMAGE_REQUEST_OPENAPI)
@@ -90,7 +88,7 @@ async def predict(
         )
         owned_by_queue = True
         payload = await queued_inference(request, image, selected, multiple=False)
-        response_selection = payload.get("model_selection", selected.public_dict())
+        response_selection = selected.public_dict()
         logger.debug(
             "Recognition response endpoint=single version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s result_count=%s",
             selected.version,
@@ -99,15 +97,17 @@ async def predict(
             response_selection.get("model_name"),
             str(selected.model_dir) if selected.model_dir is not None else "<official-model-cache>",
             selected.model_dir is not None,
-            len(payload.get("raw_output") or []),
+            len(payload),
         )
-        return success_response(
+        response = success_response(
             request,
-            compact_response(payload, requested_format(request, image.fields)),
+            payload,
             service=SERVICE_NAME,
             model=selected.response_model,
             model_version=selected.version,
         )
+        record_model_info(request, model_selection=selected.public_dict())
+        return response
     finally:
         if not owned_by_queue:
             image.cleanup()
@@ -137,7 +137,7 @@ async def recognize_batch(
         )
         owned_by_queue = True
         payload = await queued_inference(request, images, selected, multiple=True)
-        response_selection = payload.get("model_selection", selected.public_dict())
+        response_selection = selected.public_dict()
         logger.debug(
             "Recognition response endpoint=batch version=%s variant=%s response_model=%s model_name=%s model_dir=%s local_weights=%s image_count=%s result_count=%s",
             selected.version,
@@ -147,15 +147,17 @@ async def recognize_batch(
             str(selected.model_dir) if selected.model_dir is not None else "<official-model-cache>",
             selected.model_dir is not None,
             len(images.paths),
-            len(payload.get("raw_output") or []),
+            len(payload),
         )
-        return success_response(
+        response = success_response(
             request,
-            compact_response(payload, requested_format(request, images.fields)),
+            payload,
             service=SERVICE_NAME,
             model=selected.response_model,
             model_version=selected.version,
         )
+        record_model_info(request, model_selection=selected.public_dict())
+        return response
     finally:
         if not owned_by_queue:
             images.cleanup()
@@ -171,3 +173,4 @@ async def readiness(request: Request):
     # Keep loading/readiness on the same worker as inference, not another GPU thread.
     await request.app.state.rec_queue.submit([None], load, label=request_id(request))
     return success_response(request, {"status": "ready"}, service=SERVICE_NAME, model=MODEL_NAME)
+

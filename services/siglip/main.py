@@ -10,7 +10,7 @@ from core.request_parsing import BATCH_IMAGE_REQUEST_OPENAPI, IMAGE_REQUEST_OPEN
 from core.readiness import add_readiness_route
 from core.app_factory import create_app
 from core.errors import run_image_inference
-from shared.contracts import ModelAPIError, success_response
+from shared.contracts import ModelAPIError, success_response, record_model_info
 from shared.siglip_categories import siglip_prompts
 
 MODEL_NAME = os.getenv("SIGLIP_MODEL_NAME", "google/siglip-so400m-patch14-384")
@@ -60,12 +60,14 @@ async def _predict(request: Request, *, multiple: bool) -> dict[str, Any]:
             if multiple else infer(path, candidates, selection),
             image.path,
         )
-        return success_response(
+        response = success_response(
             request,
             payload,
             service=SERVICE_NAME,
             model=MODEL_NAME,
         )
+        record_model_info(request, categories=candidates, device=selection.device)
+        return response
     except Exception as exc:
         if isinstance(exc, ModelAPIError):
             raise
@@ -80,3 +82,4 @@ async def _predict(request: Request, *, multiple: bool) -> dict[str, Any]:
 
 
 add_readiness_route(app, lambda: get_model(selection_from_settings()))
+

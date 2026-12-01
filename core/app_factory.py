@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -81,7 +82,7 @@ def create_app(
             allow_credentials="*" not in origins,
             allow_methods=["GET", "POST", "OPTIONS"],
             allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Request-ID"],
-            expose_headers=["X-Request-ID", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"],
+            expose_headers=["X-Model-Info", "X-Request-ID", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"],
         )
     limiter = InMemoryRateLimiter()
     max_concurrent = max_concurrent_requests if max_concurrent_requests is not None else runtime_settings.max_concurrent_requests(public_api=public_api)
@@ -228,6 +229,9 @@ def create_app(
             if acquired:
                 inference_slots.release()
         response.headers["X-Request-ID"] = request.state.request_id
+        model_info = getattr(request.state, "model_info", None)
+        if model_info:
+            response.headers["X-Model-Info"] = json.dumps(model_info, ensure_ascii=True, separators=(",", ":"))
         for key, value in _security_headers().items():
             response.headers[key] = value
         if decision is not None:
@@ -349,3 +353,4 @@ def create_app(
 
     app.add_middleware(RequestTelemetry, service=service)
     return app
+

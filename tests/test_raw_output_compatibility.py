@@ -22,9 +22,9 @@ def test_compatibility_functions_read_raw_output(monkeypatch, module_name, model
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "infer_detection" if module_name == "text_detection" else "infer_recognition",
-                        lambda *args: {"raw_output": [item]})
+                        lambda *args: [item])
     monkeypatch.setattr(module, "infer_detection_batch" if module_name == "text_detection" else "infer_recognition_batch",
-                        lambda *args: {"raw_output": [item, item]})
+                        lambda *args: [item, item])
     assert getattr(module, single)("one.png") == [expected]
     assert getattr(module, batch)(["one.png", "two.png"]) == [expected, expected]
 

@@ -106,7 +106,8 @@ def test_remote_ocr_chunks_recognition_and_forwards_model_selection(monkeypatch,
     assert result["model_selection"]["recognition"]["variant"] == "thai_rec"
 
 
-def test_custom_ocr_service_reads_model_selection_from_multipart(monkeypatch):
+def test_custom_ocr_service_reads_model_selection_from_multipart(monkeypatch, load_authenticated_service):
+    custom_service = load_authenticated_service("services/ocr_pipeline_custom/main.py")
     captured = {}
 
     def remote_ocr(image_path, **kwargs):
@@ -116,7 +117,8 @@ def test_custom_ocr_service_reads_model_selection_from_multipart(monkeypatch):
     buffer = io.BytesIO()
     Image.new("RGB", (4, 4), "white").save(buffer, format="PNG")
     monkeypatch.setattr(custom_service, "predict_remote_ocr", remote_ocr)
-    client = TestClient(custom_service.app)
+    monkeypatch.setenv("INTERNAL_API_TOKEN", "test-internal")
+    client = TestClient(custom_service.app, headers={"X-API-Key": "test-internal"})
 
     response = client.post(
         "/paddle/api/v1/ocr-results",

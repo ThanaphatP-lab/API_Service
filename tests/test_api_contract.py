@@ -45,7 +45,7 @@ def test_json_base64_success_contract(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["meta"]["request_id"] == "req_test123"
-    assert response.json()["meta"]["api_version"] == "v1"
+    assert set(response.json()["meta"]) == {"request_id", "duration_ms", "inference_ms"}
     assert response.headers["X-Request-ID"] == "req_test123"
 
 

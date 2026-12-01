@@ -13,7 +13,7 @@ from fastapi import Request
 
 from core.request_parsing import FLEXIBLE_IMAGE_REQUEST_OPENAPI, BATCH_IMAGE_REQUEST_OPENAPI, IMAGE_REQUEST_OPENAPI, parse_image_request
 from core.app_factory import create_app
-from shared.contracts import ModelAPIError, request_id, success_response
+from shared.contracts import ModelAPIError, request_id, success_response, record_model_info
 from shared.model_variants import normalize_model_variant, normalize_model_version
 from shared.upstream import get_readiness, post_images
 
@@ -202,6 +202,19 @@ async def _probe_pipeline(name: str, url: str, *, current_request_id: str, timeo
         }
 
 
+TIMED_MODEL_ENDPOINTS = frozenset({
+    '/paddle/api/v1/image-classification-batches',
+    '/paddle/api/v1/image-classifications',
+    '/paddle/api/v1/layout-prediction-batches',
+    '/paddle/api/v1/layout-predictions',
+    '/paddle/api/v1/table-model-results',
+    '/paddle/api/v1/text-detection-batches',
+    '/paddle/api/v1/text-detections',
+    '/paddle/api/v1/text-recognition-batches',
+    '/paddle/api/v1/text-recognitions',
+})
+
+
 async def _forward(
     request: Request,
     *,
@@ -217,10 +230,6 @@ async def _forward(
         if "response_format" in request.query_params:
             fields["response_format"] = request.query_params["response_format"]
         selected_upstream = upstream(fields) if callable(upstream) else upstream
-        if endpoint == "/paddle/api/v1/text-detections":
-            fields.pop("response_contract", None)
-            if not fields.get("version"):
-                fields["response_contract"] = "legacy-layout"
         data = await asyncio.to_thread(
             post_images,
             selected_upstream,
@@ -228,7 +237,17 @@ async def _forward(
             [image.path],
             fields=fields,
             request_id=request_id(request),
+            **({"return_envelope": True} if endpoint in TIMED_MODEL_ENDPOINTS else {}),
         )
+        if endpoint in TIMED_MODEL_ENDPOINTS:
+            # Accept old leaf metadata during rolling upgrades, but never expose it.
+            info = {key: value for key, value in data.get("meta", {}).items()
+                    if key in {"model", "model_version", "model_selection", "categories", "device"}}
+            info.update(data.get("_model_info", {}))
+            record_model_info(request, **info)
+            response = success_response(request, data["data"], service=SERVICE_NAME, model=MODEL_NAME)
+            response["meta"]["inference_ms"] = data.get("meta", {}).get("inference_ms")
+            return response
         return success_response(request, data, service=SERVICE_NAME, model=MODEL_NAME)
     finally:
         image.cleanup()
@@ -249,10 +268,6 @@ async def _forward_multiple(
         if "response_format" in request.query_params:
             fields["response_format"] = request.query_params["response_format"]
         selected_upstream = upstream(fields) if callable(upstream) else upstream
-        if endpoint == "/paddle/api/v1/text-detection-batches":
-            fields.pop("response_contract", None)
-            if not fields.get("version"):
-                fields["response_contract"] = "legacy-layout"
         data = await asyncio.to_thread(
             post_images,
             selected_upstream,
@@ -260,8 +275,18 @@ async def _forward_multiple(
             images.paths,
             fields=fields,
             request_id=request_id(request),
+            **({"return_envelope": True} if endpoint in TIMED_MODEL_ENDPOINTS else {}),
             multiple=True,
         )
+        if endpoint in TIMED_MODEL_ENDPOINTS:
+            # Accept old leaf metadata during rolling upgrades, but never expose it.
+            info = {key: value for key, value in data.get("meta", {}).items()
+                    if key in {"model", "model_version", "model_selection", "categories", "device"}}
+            info.update(data.get("_model_info", {}))
+            record_model_info(request, **info)
+            response = success_response(request, data["data"], service=SERVICE_NAME, model=MODEL_NAME)
+            response["meta"]["inference_ms"] = data.get("meta", {}).get("inference_ms")
+            return response
         return success_response(request, data, service=SERVICE_NAME, model=MODEL_NAME)
     finally:
         images.cleanup()
@@ -637,3 +662,5 @@ async def readiness(request: Request) -> dict[str, Any]:
         service=SERVICE_NAME,
         model=MODEL_NAME,
     )
+
+
