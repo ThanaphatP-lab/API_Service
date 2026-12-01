@@ -158,6 +158,22 @@
       "method": "POST",
       "path": "/paddle/api/v1/image-verifications",
       "success_data": []
+    },
+    {
+      "method": "POST",
+      "path": "/paddle/api/v1/openthai-markdown",
+      "success_data": [],
+      "success_data_variants": {
+        "single": [
+          "markdown",
+          "blocks",
+          "image"
+        ],
+        "batch": [
+          "results",
+          "count"
+        ]
+      }
     }
   ],
   "hidden_legacy_endpoints": [

@@ -741,3 +741,7 @@ Tests ครอบคลุม success/error contract, Base64 input, request ID,
 
 Optional endpoint: POST /paddle/api/v1/openthai-text.
 See [service setup and weights](services/ocr_openthai/README.md).
+
+## OpenThai 2.2 Markdown service
+
+`POST /paddle/api/v1/openthai-markdown` accepts single/batch PNG/JPEG and returns Markdown plus layout blocks. See [setup, Gateway configuration and examples](services/ocr_openthai_markdown/README.md). Uses a separate vLLM backend and Python environment.

@@ -1,0 +1,8 @@
+# Separate environment; also install the model snapshot's [client] extra.
+fastapi==0.121.1
+uvicorn==0.38.0
+pydantic-settings==2.12.0
+python-multipart==0.0.20
+httpx==0.28.1
+requests
+Pillow>=12.2.0,<13
